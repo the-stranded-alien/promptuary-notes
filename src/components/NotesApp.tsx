@@ -28,13 +28,17 @@ function firstList(): NoteMeta[] {
 }
 
 /** True once after an update. Runs before firstList, so a first visit can be told apart. */
-function isUpdate(): boolean {
+function checkUpdate(): boolean {
   try {
     const seen = localStorage.getItem(SEEN), returning = localStorage.getItem(LIST_KEY) !== null;
     localStorage.setItem(SEEN, APP_VERSION);
     return returning && seen !== APP_VERSION;
   } catch { return false; }
 }
+
+// React may start the first render more than once, and only the first check can tell
+let updated: boolean | undefined;
+const isUpdate = () => (updated ??= checkUpdate());
 
 /** Rendered only in the browser (see page.tsx), so state can start from localStorage. */
 export default function NotesApp() {

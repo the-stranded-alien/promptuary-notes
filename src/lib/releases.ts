@@ -1,6 +1,12 @@
 // Release notes, newest first (Settings → Versions, and once after an update). The first entry is the shipped version.
-export const APP_VERSION = "0.3.0";
+export const APP_VERSION = "0.3.1";
 export const RELEASES = [
+  {
+    version: "0.3.1",
+    date: "2026-12-23",
+    title: "A small fix",
+    notes: ["This card now always appears after an update. Sometimes it was skipped."],
+  },
   {
     version: "0.3.0",
     date: "2026-12-23",
