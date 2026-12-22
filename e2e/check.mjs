@@ -21,8 +21,10 @@ const browser = await chromium.launch({ channel: "chrome" });
 const problems = [];
 const ok = (cond, name) => { console.log(`${cond ? "✔" : "✘"} ${name}`); if (!cond) problems.push(name); };
 
-async function open({ width = 1280, height = 820, storage = {} } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+// Already seen this version, so the What’s new card stays out of the way
+const SEEN = { "notes-last-version": JSON.parse(readFileSync("package.json", "utf8")).version };
+async function open({ width = 1280, height = 820, storage = {}, worker = false, ...more } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", serviceWorkers: worker ? "allow" : "block", ...more });
   await ctx.addInitScript((s) => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; for (const k in s) localStorage.setItem(k, s[k]); } }, storage);
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);
@@ -30,7 +32,7 @@ async function open({ width = 1280, height = 820, storage = {} } = {}) {
   page.on("console", (m) => { if (m.type() === "error") problems.push(`console: ${m.text()}`); });
   page.on("request", (r) => { if (!r.url().startsWith(BASE) && !/^(data|blob):/.test(r.url())) problems.push(`outside request: ${r.url()}`); });
   await page.goto(BASE);
-  await page.getByRole("button", { name: "Settings" }).waitFor();
+  await page.getByRole("button", { name: "Settings", exact: true }).waitFor();
   return page;
 }
 
@@ -61,9 +63,11 @@ const text = (page) => page.getByRole("textbox", { name: "Note", exact: true });
 const row = (page, name) => page.getByRole("navigation", { name: "Notes" }).getByRole("button", { name });
 const stored = (page, id) => page.evaluate((k) => localStorage.getItem(k), `notes-content-${id}`);
 
+const section = (page, name) => page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name, exact: true }).click();
+
 async function looks(width, height, theme, contrast) {
   const tag = `${width}-${theme}${contrast ? "-hc" : ""}`;
-  const page = await open({ width, height, storage: { ...OLD, "tt-theme": theme, ...(contrast && { "notes-contrast": "high" }) } });
+  const page = await open({ width, height, storage: { ...OLD, ...(width === 900 ? {} : SEEN), "tt-theme": theme, ...(contrast && { "notes-contrast": "high" }) } });
   const audit = async (state) => {
     await page.waitForTimeout(80);
     await page.addScriptTag({ content: AXE });
@@ -80,15 +84,22 @@ async function looks(width, height, theme, contrast) {
   };
   await text(page).waitFor();
   await audit("editor");
+  if (width === 900) await page.getByRole("complementary", { name: "What’s new" }).getByRole("button", { name: "Close" }).click();
+  await page.keyboard.press("ControlOrMeta+k"); await audit("palette"); await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Help/ }).click(); await audit("help"); await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Link", exact: true }).click();
   await audit("link");
   await page.keyboard.press("Escape");
   if (width <= 760) { await page.getByRole("button", { name: "Show notes" }).click(); await audit("list"); }
   await page.getByRole("button", { name: /^Delete “Untitled”/ }).click();
   await audit("toast");
-  await page.getByRole("button", { name: "Settings" }).click();
-  await audit("settings");
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  for (const name of ["Appearance", "App", "Versions", "About", "Storage"]) { await section(page, name); await audit(`settings-${name}`); }
+  await page.locator("input[type=file]").setInputFiles({ name: "b.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ app: "Promptuary Notes", version: 1, exportedAt: "2026-12-22T10:00:00Z", notes: [{ id: "z", title: "Z", updatedAt: 1, content: null }] })) });
+  await page.getByRole("button", { name: "Add to my notes" }).waitFor();
+  await page.getByRole("button", { name: "Delete all…" }).click();
+  await audit("confirm");
+  await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^Delete “Trip/ }).click();
   await page.getByRole("button", { name: /^Delete “A much/ }).click();
   if (width <= 760) await page.getByRole("button", { name: "Hide notes" }).click();
@@ -97,7 +108,8 @@ async function looks(width, height, theme, contrast) {
 }
 
 async function data() {
-  const page = await open({ storage: OLD });
+  const page = await open({ storage: { ...OLD, ...SEEN } });
+  ok(await page.title() === "Trip to the coast · Notes", "the tab shows the note and the app");
   ok(await text(page).getByRole("heading", { name: "Trip to the coast" }).count() === 1 && await row(page, /^Trip/).getAttribute("aria-current") === "true", "notes from 0.1.0 open, newest first");
   ok(await text(page).getByRole("checkbox").first().isChecked(), "their checked tasks are still checked");
   await page.waitForTimeout(600);
@@ -126,22 +138,36 @@ async function data() {
   await page.getByRole("button", { name: "Undo", exact: true }).last().click();
   ok(await page.locator(".note").count() === 3 && await stored(page, "a") === before, "Undo brings it back whole");
 
-  await page.getByRole("button", { name: "Settings" }).click();
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Back up" }).click()]);
+  await page.getByRole("button", { name: "Settings", exact: true }).click(); await section(page, "Storage");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Back up", exact: true }).click()]);
+  ok(/^promptuary-notes-backup-\d{4}-\d\d-\d\d\.json$/.test(file.suggestedFilename()) && await page.getByText(/^Last backup: /).count() === 1, "the backup has a clear name, and its date is remembered");
   const path = await file.path();
   const fresh = await open({ storage: { "notes-list": "[]" } });
   ok(await fresh.getByText("No notes yet", { exact: true }).count() === 1, "an emptied list stays empty");
-  await fresh.getByRole("button", { name: "Settings" }).click();
-  await fresh.locator("input[type=file]").setInputFiles(path);
+  const pick = async (f) => { await fresh.getByRole("button", { name: "Settings", exact: true }).click(); await section(fresh, "Storage"); await fresh.locator("input[type=file]").setInputFiles(f); };
+  await pick(path);
+  await fresh.getByRole("button", { name: "Add to my notes" }).waitFor();
+  ok(await fresh.locator(".found").innerText().then((t) => t.includes("3 notes from")) && await fresh.evaluate(() => localStorage.getItem("notes-list")) === "[]", "a backup says what is in it before anything changes");
+  await fresh.getByRole("button", { name: "Add to my notes" }).click();
   await fresh.getByText("Restored: 3 added.").waitFor();
+  await fresh.getByRole("button", { name: "Undo", exact: true }).last().click();
+  ok(await fresh.locator(".note").count() === 0 && await stored(fresh, "a") === null, "a restore can be undone");
+  await pick(path); await fresh.getByRole("button", { name: "Add to my notes" }).click(); await fresh.getByText("Restored: 3 added.").waitFor();
   ok(await stored(fresh, "a") === before, "a backup restores in another browser");
-  await fresh.locator("input[type=file]").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") });
-  ok(await fresh.getByText(/isn’t a Notes backup/).count() === 1, "a file that isn't a backup changes nothing");
+  await pick({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  ok(await fresh.getByText(/isn’t a Notes backup/).waitFor().then(() => true) && await fresh.locator(".note").count() === 3, "a file that isn't a backup changes nothing");
+  await fresh.getByRole("button", { name: "Delete all…" }).click();
+  ok(await fresh.evaluate(() => document.activeElement.textContent) === "Cancel", "deleting everything asks first, with Cancel ready");
+  await fresh.getByRole("button", { name: "Delete 3 notes" }).click();
+  ok(await fresh.locator(".note").count() === 0 && await stored(fresh, "a") === null, "then deletes every note");
+  await fresh.getByRole("button", { name: "Undo", exact: true }).last().click();
+  ok(await fresh.locator(".note").count() === 3 && await stored(fresh, "a") === before, "and Undo brings them all back whole");
   await fresh.context().close();
   await page.keyboard.press("Escape");
   ok(await page.getByRole("dialog").count() === 0 && await page.evaluate(() => document.activeElement?.getAttribute("aria-label")) === "Settings", "Escape closes Settings and focus returns");
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await page.getByRole("button", { name: "High contrast" }).click();
+  ok((await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content)).toUpperCase() !== "#FFFFFF", "the browser's own bar follows the theme");
 
   // A second tab on the same notes
   const other = await page.context().newPage();
@@ -153,6 +179,12 @@ async function data() {
   await page.reload(); await text(page).waitFor();
   ok(await page.evaluate(() => document.documentElement.className) === "dark high-contrast", "dark and high contrast survive a reload");
   await page.context().close();
+
+  const half = await open({ storage: { ...OLD, ...SEEN, "notes-content-a": "{half a no" } });
+  await text(half).click(); await half.keyboard.type("new words"); await half.waitForTimeout(600);
+  const [original] = await Promise.all([half.waitForEvent("download"), half.getByRole("button", { name: "Download the original" }).click()]);
+  ok(readFileSync(await original.path(), "utf8") === "{half a no", "a note that can't be read is kept, and can be downloaded");
+  await half.context().close();
 
   const bad = await open({ storage: { ...OLD, "notes-list": "{broken" } });
   ok(await bad.locator(".note").count() === 2 && await bad.evaluate(() => localStorage.getItem("notes-list-unreadable")) === "{broken", "an unreadable list is rebuilt from the notes, and kept aside");
@@ -179,6 +211,8 @@ async function writing() {
   await page.keyboard.press("End"); await page.keyboard.press("Enter"); await page.keyboard.type("x");
   await link("javascript:alert(1)");
   ok(await text(page).locator('a[href^="javascript"]').count() === 0, "an unsafe link is refused");
+  // The editor takes the focus back a frame after the link form closes
+  await page.waitForFunction(() => document.activeElement?.classList.contains("ProseMirror")); await page.waitForTimeout(100);
   await page.getByRole("button", { name: "H1 heading" }).focus();
   await page.keyboard.press("ArrowRight");
   ok(await page.evaluate(() => document.activeElement.getAttribute("aria-label")) === "H2 heading", "arrow keys move along the toolbar");
@@ -194,7 +228,59 @@ async function writing() {
   await phone.context().close();
 }
 
-const jobs = [["data", data], ["writing", writing]];
+async function finding() {
+  const page = await open({ storage: { ...OLD, ...SEEN } });
+  const active = () => page.evaluate(() => document.activeElement.getAttribute("aria-label"));
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("second body"); await page.keyboard.press("Enter");
+  ok(await text(page).getByText("Second note body").count() === 1, "⌘K finds a note by its text and opens it");
+  await page.keyboard.press("ControlOrMeta+k"); await page.keyboard.type("new"); await page.keyboard.press("Enter"); await page.keyboard.type("Typed at once");
+  await row(page, /^Typed at once/).waitFor();
+  ok(true, "New note from ⌘K keeps the very first letter");
+  for (let i = 0; i < 5; i++) { await page.getByRole("button", { name: "New note" }).first().click(); await page.keyboard.type(`Quick ${i}`); }
+  await row(page, /^Quick 4/).waitFor();
+  ok(await page.locator(".note", { hasText: /Quick \d/ }).count() === 5, "and so do five quick clicks on New note");
+  await page.keyboard.type("?");
+  ok(await page.getByRole("dialog").count() === 0, "? is just a letter while writing");
+  await page.getByRole("button", { name: "Settings", exact: true }).focus(); await page.keyboard.press("?");
+  ok(await page.getByRole("dialog", { name: "Help" }).count() === 1 && await active() === "Search help", "? opens Help elsewhere");
+  await page.keyboard.type("another device");
+  ok(await page.locator(".topic").count() === 1, "Help can be searched");
+  await page.getByRole("button", { name: "Open Storage" }).click();
+  ok(await page.getByRole("region", { name: "Storage" }).count() === 1, "and opens what it describes");
+  await section(page, "Appearance");
+  await page.emulateMedia({ colorScheme: "dark" }); await page.waitForTimeout(200);
+  ok(await page.evaluate(() => document.documentElement.classList.contains("dark")), "System follows the device while the app is open");
+  await page.getByRole("radio", { name: "Light" }).check();
+  ok(await page.evaluate(() => [localStorage.getItem("tt-theme"), document.documentElement.className].join()) === "light,", "choosing Light wins over the device");
+  await page.context().close();
+}
+
+async function updating() {
+  const page = await open({ storage: OLD, worker: true });
+  const card = page.getByRole("complementary", { name: "What’s new" });
+  ok(await card.count() === 1, "someone coming from 0.2.0 sees what's new");
+  await card.getByRole("button", { name: "See all versions" }).click();
+  ok(await page.getByRole("region", { name: "Versions" }).count() === 1, "and can open every version");
+  await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await text(page).waitFor();
+  ok(await card.count() === 0, "only once");
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await page.context().setOffline(true);
+  await page.reload(); await text(page).waitFor();
+  await text(page).click(); await page.keyboard.type("no signal"); await page.waitForTimeout(600);
+  ok((await stored(page, "a")).includes("no signal"), "writing is saved without a connection");
+  ok(await page.evaluate(() => document.fonts.check('16px "Inter Variable"')) && await page.getByRole("img").evaluateAll((all) => all.every((i) => i.naturalWidth)), "it opens and looks right without a connection");
+  await page.context().close();
+
+  const first = await open({});
+  ok(await first.getByRole("complementary", { name: "What’s new" }).count() === 0, "a first visit doesn't see it");
+  await first.goto(`${BASE}?new=1`);
+  await row(first, /^Untitled/).waitFor();
+  ok(first.url() === BASE && await first.locator(".note").count() === 2, "the installed app's New note shortcut works once");
+  await first.context().close();
+}
+
+const jobs = [["data", data], ["writing", writing], ["finding", finding], ["updating", updating]];
 for (const [w, h] of [[1280, 820], [390, 844], [900, 700], [320, 640]])
   for (const theme of ["light", "dark"]) for (const hc of [false, true]) if (w === 1280 || w === 390 || !hc) jobs.push([`${w}-${theme}${hc ? "-hc" : ""}`, () => looks(w, h, theme, hc)]);
 // Five at a time: more than that starves the pages and waits time out

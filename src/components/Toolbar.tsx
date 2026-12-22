@@ -1,22 +1,22 @@
 "use client";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { keys } from "@/lib/platform";
 import { Bold, BulletList, Code, Highlighter, Italic, Link, OrderedList, Quote, Redo, Rule, Strikethrough, TaskList, Terminal, Underline, Undo, type Icon } from "@/icons";
 
-const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 type Chain = ReturnType<Editor["chain"]>;
 interface Tool { id: string; label: string; icon?: Icon; text?: string; active?: [string, object?]; run: (c: Chain) => Chain }
 
 const GROUPS: Tool[][] = [
   [
-    { id: "undo", label: `Undo (${MOD}Z)`, icon: Undo, run: (c) => c.undo() },
-    { id: "redo", label: `Redo (${MOD}Shift+Z)`, icon: Redo, run: (c) => c.redo() },
+    { id: "undo", label: `Undo (${keys("Mod+Z")})`, icon: Undo, run: (c) => c.undo() },
+    { id: "redo", label: `Redo (${keys("Mod+Shift+Z")})`, icon: Redo, run: (c) => c.redo() },
   ],
   ([1, 2, 3] as const).map((level) => ({ id: `h${level}`, label: `H${level} heading`, text: `H${level}`, active: ["heading", { level }] as [string, object], run: (c: Chain) => c.toggleHeading({ level }) })),
   [
-    { id: "bold", label: `Bold (${MOD}B)`, icon: Bold, active: ["bold"], run: (c) => c.toggleBold() },
-    { id: "italic", label: `Italic (${MOD}I)`, icon: Italic, active: ["italic"], run: (c) => c.toggleItalic() },
-    { id: "underline", label: `Underline (${MOD}U)`, icon: Underline, active: ["underline"], run: (c) => c.toggleUnderline() },
+    { id: "bold", label: `Bold (${keys("Mod+B")})`, icon: Bold, active: ["bold"], run: (c) => c.toggleBold() },
+    { id: "italic", label: `Italic (${keys("Mod+I")})`, icon: Italic, active: ["italic"], run: (c) => c.toggleItalic() },
+    { id: "underline", label: `Underline (${keys("Mod+U")})`, icon: Underline, active: ["underline"], run: (c) => c.toggleUnderline() },
     { id: "strike", label: "Strikethrough", icon: Strikethrough, active: ["strike"], run: (c) => c.toggleStrike() },
     { id: "highlight", label: "Highlight", icon: Highlighter, active: ["highlight"], run: (c) => c.toggleHighlight() },
     { id: "code", label: "Inline code", icon: Code, active: ["code"], run: (c) => c.toggleCode() },
@@ -32,7 +32,7 @@ const GROUPS: Tool[][] = [
 ];
 const TOOLS = GROUPS.flat();
 
-export default function Toolbar({ editor }: { editor: Editor }) {
+export default function Toolbar({ editor, status }: { editor: Editor; status: string }) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -92,7 +92,7 @@ export default function Toolbar({ editor }: { editor: Editor }) {
           </div>
         ))}
       </div>
-      <span className="words mono">{state.words} {state.words === 1 ? "word" : "words"}</span>
+      <span className="words"><span className="saved" data-bad={status === "Not saved" || undefined}>{status}</span><span className="mono">{state.words} {state.words === 1 ? "word" : "words"}</span></span>
       {linkUrl !== null && (
         <form className="link-form" onSubmit={applyLink} onKeyDown={(e) => { if (e.key === "Escape") { setLinkUrl(null); linkButton.current?.focus(); } }}>
           <input className="input" autoFocus value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="example.com" aria-label="Link address" inputMode="url" />

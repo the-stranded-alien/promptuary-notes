@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { contentKey, createNote, LIST_KEY, loadContent, loadList, makeBackup, readBackup, restoreNotes, saveContent, searchNotes, titleOf, updateList, type DocNode } from "./notes";
-import { RELEASES } from "./releases";
+import { contentKey, createNote, keep, LIST_KEY, loadContent, loadList, makeBackup, putBack, readBackup, removeNotes, restoreNotes, saveContent, searchNotes, titleOf, unreadable, updateList, whyNotABackup, type DocNode } from "./notes";
+import { APP_VERSION, RELEASES } from "./releases";
 
 let store: Map<string, string>, full = false;
 beforeEach(() => {
@@ -42,6 +42,47 @@ describe("notes", () => {
     expect(saveContent("a", doc("x"))).toBe(false);
     expect(updateList((l) => l).saved).toBe(false);
   });
+  it("keeps a note it can't read before anything is typed over it", () => {
+    put("a", "A", 1); store.set(contentKey("a"), "{half a no");
+    expect(loadContent("a")).toBeNull();
+    saveContent("a", doc("typed over it"));
+    expect(unreadable("a")).toBe("{half a no");
+    expect(loadList().length).toBe(1);
+  });
+  it("puts deleted notes back exactly, and leaves the others alone", () => {
+    put("a", "A", 1); put("b", "B", 2);
+    const before = new Map(store), kept = keep(["a", "b"]);
+    removeNotes(["a", "b"]);
+    expect(store.get(contentKey("a"))).toBeUndefined(); expect(loadList()).toEqual([]);
+    put("c", "Written meanwhile", 3);
+    putBack(kept);
+    expect(loadList().map((n) => n.id)).toEqual(["c", "b", "a"]);
+    expect(store.get(contentKey("a"))).toBe(before.get(contentKey("a")));
+  });
+  it("undoes a restore: new notes go, changed ones go back", () => {
+    put("a", "A", 1); put("b", "B", 5);
+    const file = readBackup(makeBackup())!;
+    removeNotes(["b"]); saveContent("a", doc("older")); updateList((l) => l.map((n) => ({ ...n, title: "older", updatedAt: 0 })));
+    const kept = keep(file.map((n) => n.id));
+    expect(restoreNotes(file)).toEqual({ added: 1, updated: 1, saved: true });
+    putBack(kept);
+    expect(loadList()).toEqual([{ id: "a", title: "older", updatedAt: 0 }]);
+    expect(loadContent("a")).toEqual(doc("older")); expect(loadContent("b")).toBeNull();
+  });
+  it("deletes nothing when the browser refuses to save", () => {
+    put("a", "A", 1); full = true;
+    expect(removeNotes(["a"]).saved).toBe(false);
+    full = false;
+    expect(loadContent("a")).toEqual(doc("A")); expect(loadList().length).toBe(1);
+  });
+  it("says which app a wrong backup is from", () => {
+    expect(whyNotABackup('{"app":"Promptuary Todos"}', "x.json")).toContain("a backup from Todos");
+    expect(whyNotABackup("nope", "x.json")).toContain("isn’t a Notes backup");
+  });
+  it("searches without minding accents", () => {
+    put("a", "Café in Zürich", 1);
+    expect(searchNotes(loadList(), "cafe zurich").length).toBe(1);
+  });
   it("searches titles and text, all words", () => {
     put("a", "Trip", 1, "Pack the blue tent"); put("b", "Work", 2, "Blue report");
     expect(searchNotes(loadList(), "BLUE").length).toBe(2);
@@ -65,6 +106,8 @@ describe("notes", () => {
     expect(n.title).toBe("Hello"); expect(loadContent(n.id)).toEqual(doc("Hello"));
   });
   it("has release notes for this version", () => {
+    expect(APP_VERSION).toBe(RELEASES[0].version);
+    for (const r of RELEASES) expect(r.notes.length).toBeLessThanOrEqual(4);
     expect(RELEASES[0].version).toBe(JSON.parse(readFileSync("package.json", "utf8")).version);
   });
 });

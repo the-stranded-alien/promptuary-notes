@@ -55,7 +55,7 @@ export default function Sidebar({ notes, selectedId, searchRef, onSelect, onNew,
           </ul>
         )}
         <p className="muted small none" role="status">
-          {query && (shown.length ? `${shown.length} of ${notes.length} notes` : `No notes match “${query}”.`)}
+          {query && (shown.length ? `${shown.length} of ${notes.length} notes` : `No notes match “${query}”. Try fewer words.`)}
           {!query && notes.length === 0 && "No notes yet."}
         </p>
       </div>

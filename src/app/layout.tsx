@@ -5,22 +5,24 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://notes.promptuary.in"),
-  title: "Promptuary Notes",
+  title: "Notes",
+  applicationName: "Notes",
+  appleWebApp: { title: "Notes" },
   description: "Quick notes with headings, lists, tasks and code. They save on your device as you type. Free, private, no account.",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/favicon.svg", apple: "/icons/apple-touch-icon.png" },
-  openGraph: { title: "Promptuary Notes", description: "Quick notes that stay on your device.", url: "/", images: ["/icons/icon-512.png"] },
+  icons: { icon: "/favicon.svg", apple: "/apple-touch-icon.png" },
+  openGraph: { siteName: "Promptuary Notes", title: "Promptuary Notes: quick, private notes in your browser", description: "Quick notes that stay on your device.", url: "/", images: ["/icon-512.png"] },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F4F3FA" },
-    { media: "(prefers-color-scheme: dark)", color: "#0E0C1A" },
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#16142A" },
   ],
 };
 
-// Put the saved look on <html> before the first paint. Follows the system until a theme is chosen.
-const LOOK = `try{var c=document.documentElement.classList,t=localStorage.getItem("tt-theme");if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)c.add("dark");if(localStorage.getItem("notes-contrast")==="high")c.add("high-contrast")}catch(e){if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.classList.add("dark")}`;
+// Put the saved look on <html> before the first paint. Follows the system until something is chosen. Keep in step with lib/look.ts.
+const LOOK = `try{var c=document.documentElement.classList,t=localStorage.getItem("tt-theme");if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)c.add("dark");var h=localStorage.getItem("notes-contrast");if(h?h==="high":matchMedia("(prefers-contrast: more)").matches)c.add("high-contrast")}catch(e){if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.classList.add("dark")}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

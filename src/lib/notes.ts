@@ -36,11 +36,24 @@ export function titleOf(doc: DocNode | null): string {
   return plainText(doc).split("\n").map((l) => l.trim()).find(Boolean)?.slice(0, 80) ?? "Untitled";
 }
 
+const UNREADABLE = "notes-unreadable-";
+
+/** A note that can't be read is copied aside before anything can be typed over it. */
 export function loadContent(id: string): DocNode | null {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(contentKey(id)); } catch { return null; }
+  if (raw === null) return null;
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(contentKey(id)) ?? "null");
-    return isDoc(value) ? value : null;
-  } catch { return null; }
+    const value: unknown = JSON.parse(raw);
+    if (isDoc(value)) return value;
+  } catch { /* fall through */ }
+  try { localStorage.setItem(UNREADABLE + id, raw); } catch { /* full: the original is still in place until it's edited */ }
+  return null;
+}
+
+/** The kept original of a note that couldn't be read. */
+export function unreadable(id: string): string | null {
+  try { return localStorage.getItem(UNREADABLE + id); } catch { return null; }
 }
 
 /** False when the browser refused (storage full or blocked). */
@@ -101,13 +114,55 @@ export function createNote(doc?: DocNode): NoteMeta {
   return note;
 }
 
+/** For comparing text: small letters, no accents. */
+export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 export function searchNotes(list: NoteMeta[], query: string): NoteMeta[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return list;
   return list.filter((n) => {
-    const hay = `${n.title}\n${plainText(loadContent(n.id))}`.toLowerCase();
+    const hay = fold(`${n.title}\n${plainText(loadContent(n.id))}`);
     return words.every((w) => hay.includes(w));
   });
+}
+
+/* ---- Taking away and putting back (every Undo uses these) ---- */
+
+export interface Kept { id: string; raw: string | null; meta: NoteMeta | null }
+
+/** Exactly how these notes are stored now, including the ones that don't exist yet. */
+export function keep(ids: string[]): Kept[] {
+  const list = new Map(loadList().map((n) => [n.id, n]));
+  return ids.map((id) => {
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(contentKey(id)); } catch { /* storage blocked */ }
+    return { id, raw, meta: list.get(id) ?? null };
+  });
+}
+
+/** Puts notes back as they were kept. Other notes aren't touched. */
+export function putBack(kept: Kept[]): { list: NoteMeta[]; saved: boolean } {
+  try {
+    for (const { id, raw } of kept) if (raw === null) localStorage.removeItem(contentKey(id)); else localStorage.setItem(contentKey(id), raw);
+  } catch { return { list: loadList(), saved: false }; }
+  const ids = new Set(kept.map((k) => k.id));
+  return updateList((l) => [...l.filter((n) => !ids.has(n.id)), ...kept.flatMap((k) => k.meta ?? [])]);
+}
+
+export function removeNotes(ids: string[]): { list: NoteMeta[]; saved: boolean } {
+  const gone = new Set(ids);
+  const result = updateList((l) => l.filter((n) => !gone.has(n.id)));
+  if (result.saved) try { ids.forEach((id) => localStorage.removeItem(contentKey(id))); } catch { /* storage blocked */ }
+  return result;
+}
+
+/** Characters used by everything Notes has saved. Browsers allow about five million. */
+export function spaceUsed(): number {
+  try {
+    let n = 0;
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) ?? ""; n += k.length + (localStorage.getItem(k)?.length ?? 0); }
+    return n;
+  } catch { return 0; }
 }
 
 /* ---- Backup ---- */
@@ -136,6 +191,16 @@ export function readBackup(raw: string): FullNote[] | null {
     } catch { return null; }
   }
   return null;
+}
+
+/** What to say about a file that readBackup refused. */
+export function whyNotABackup(raw: string, name: string): string {
+  try {
+    const data: unknown = JSON.parse(raw);
+    const from = isObject(data) && typeof data.app === "string" ? data.app.replace(/^promptuary[ -]/i, "").slice(0, 40) : "";
+    if (from) return `“${name}” is a backup from ${from}. Choose one from Notes. Nothing was changed.`;
+  } catch { /* not JSON */ }
+  return `“${name}” isn’t a Notes backup. Nothing was changed.`;
 }
 
 /** Add notes from a backup. Nothing is removed; a note that exists in both is kept in its newer form. */

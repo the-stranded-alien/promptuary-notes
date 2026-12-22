@@ -11,6 +11,7 @@ npm run build && npm run check   # static export to out/, then real-Chrome check
 ```
 
 - Next.js static export, Tailwind v4 with the Promptuary tokens (`src/styles/`), TipTap editor, IconPark icons through `src/icons.tsx`.
-- Storage is in `src/lib/notes.ts`. Keys: `notes-list`, `notes-content-<id>`, `tt-theme`, `notes-contrast`. Don't rename them: they hold people's notes.
+- Notes are saved in localStorage (`src/lib/notes.ts`). `CLAUDE.md` lists the names that must not change.
+- `npm run build` also writes the service worker, so Notes works offline.
 - Every release needs a version bump in `package.json` and an entry in `src/lib/releases.ts`.
-- Pushing to `main` deploys to GitHub Pages. Domain: `public/CNAME`.
+- Pushing to `main` runs every check, then deploys to GitHub Pages. Domain: `public/CNAME`.

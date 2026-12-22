@@ -19,8 +19,9 @@ import css from "highlight.js/lib/languages/css";
 import xml from "highlight.js/lib/languages/xml";
 import bash from "highlight.js/lib/languages/bash";
 import json from "highlight.js/lib/languages/json";
-import { useEffect, useRef, type RefObject } from "react";
-import { contentKey, loadContent, type DocNode } from "@/lib/notes";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { contentKey, loadContent, unreadable, type DocNode } from "@/lib/notes";
+import { download } from "@/lib/download";
 import Toolbar from "./Toolbar";
 
 const lowlight = createLowlight({ javascript, typescript, python, css, html: xml, bash, json });
@@ -44,25 +45,36 @@ interface Props {
   autoFocus: boolean;
   /** Set to a function that saves anything still waiting. */
   flushRef: RefObject<() => void>;
-  onSave: (id: string, doc: DocNode) => void;
+  /** False when the browser refused to save. */
+  onSave: (id: string, doc: DocNode) => boolean;
 }
 
 /** One editor per note: the parent gives it `key={noteId}`. */
 export default function Editor({ noteId, autoFocus, flushRef, onSave }: Props) {
   const save = useRef(onSave);
   useEffect(() => { save.current = onSave; });
+  const [status, setStatus] = useState("Saved");
+  const [lost] = useState(() => { const doc = loadContent(noteId); return doc ? null : unreadable(noteId); });
   const pending = useRef<{ doc: DocNode; timer: ReturnType<typeof setTimeout> } | null>(null);
 
   const editor = useEditor({
     extensions: EXTENSIONS,
     content: loadContent(noteId) ?? "",
-    autofocus: autoFocus ? "end" : false,
+    autofocus: false, // it waits a frame, and fast typing would lose its first letter: see below
     editorProps: { attributes: { role: "textbox", "aria-multiline": "true", "aria-label": "Note" } },
     onUpdate({ editor: e }) {
       if (pending.current) clearTimeout(pending.current.timer);
+      setStatus("Saving…");
       pending.current = { doc: e.getJSON() as DocNode, timer: setTimeout(() => flushRef.current(), 400) };
     },
   });
+
+  // Before the browser handles the next key, so nothing typed straight after "New note" is lost
+  useLayoutEffect(() => {
+    if (!autoFocus || !editor) return;
+    editor.view.dom.focus({ preventScroll: true });
+    editor.commands.setTextSelection(editor.state.doc.content.size);
+  }, [autoFocus, editor]);
 
   useEffect(() => {
     const flush = () => {
@@ -70,7 +82,7 @@ export default function Editor({ noteId, autoFocus, flushRef, onSave }: Props) {
       if (!waiting) return;
       clearTimeout(waiting.timer);
       pending.current = null;
-      save.current(noteId, waiting.doc);
+      setStatus(save.current(noteId, waiting.doc) ? "Saved" : "Not saved");
     };
     const onHide = () => { if (document.visibilityState === "hidden") flush(); };
     flushRef.current = flush;
@@ -98,8 +110,14 @@ export default function Editor({ noteId, autoFocus, flushRef, onSave }: Props) {
   if (!editor) return null;
   return (
     <>
-      <Toolbar editor={editor} />
+      <Toolbar editor={editor} status={status} />
       <div className="editor-scroll" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); editor.commands.focus("end"); } }}>
+        {lost && (
+          <div className="notice" role="alert">
+            <p>This note couldn’t be read, so it looks empty here. Its original is kept.</p>
+            <button type="button" className="btn" onClick={() => download(`note-${noteId}.txt`, lost, "text/plain")}>Download the original</button>
+          </div>
+        )}
         <EditorContent editor={editor} />
       </div>
     </>

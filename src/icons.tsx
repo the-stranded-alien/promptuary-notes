@@ -3,9 +3,9 @@
 // icons from here, never from the library. Colours map to tokens in promptuary.css.
 import { createContext, createElement, useContext, type ComponentType } from "react";
 import {
-  Close, Code as PCode, Contrast as PContrast, Delete, DividingLine, Down, Download as PDownload, HighLight, LinkOne, ListCheckbox,
-  Lock as PLock, MenuFoldOne, MenuUnfoldOne, Moon as PMoon, Notes as PNotes, ListNumbers, ListTwo, Plus as PPlus, Quote as PQuote,
-  Redo as PRedo, Search as PSearch, SettingTwo, Strikethrough as PStrikethrough, Sun as PSun, Terminal as PTerminal, TextBold,
+  Check as PCheck, Close, Code as PCode, Computer, Contrast as PContrast, Delete, DividingLine, Down, Download as PDownload, HardDisk, Help as PHelp, HighLight, History, Info as PInfo, LinkOne, ListCheckbox,
+  Lock as PLock, MenuFoldOne, MenuUnfoldOne, Moon as PMoon, Notes as PNotes, DownloadComputer, Platte, ListNumbers, ListTwo, Plus as PPlus, Quote as PQuote,
+  Redo as PRedo, Search as PSearch, SettingTwo, Shield as PShield, Strikethrough as PStrikethrough, Sun as PSun, Terminal as PTerminal, TextBold,
   TextItalic, TextUnderline, Undo as PUndo, Upload as PUpload,
 } from "@icon-park/react";
 
@@ -32,6 +32,15 @@ function make(ParkIcon: unknown, name: string): Icon {
 }
 
 export const Bold = make(TextBold, "Bold");
+export const App = make(DownloadComputer, "App");
+export const Appearance = make(Platte, "Appearance");
+export const Check = make(PCheck, "Check");
+export const Help = make(PHelp, "Help");
+export const Info = make(PInfo, "Info");
+export const Shield = make(PShield, "Shield");
+export const Storage = make(HardDisk, "Storage");
+export const SystemTheme = make(Computer, "SystemTheme");
+export const Versions = make(History, "Versions");
 export const BulletList = make(ListTwo, "BulletList");
 export const ChevronDown = make(Down, "ChevronDown");
 export const Code = make(PCode, "Code");
