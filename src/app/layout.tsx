@@ -11,7 +11,8 @@ export const metadata: Metadata = {
   description: "Quick notes with headings, lists, tasks and code. They save on your device as you type. Free, private, no account.",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/favicon.svg", apple: "/apple-touch-icon.png" },
-  openGraph: { siteName: "Promptuary Notes", title: "Promptuary Notes: quick, private notes in your browser", description: "Quick notes that stay on your device.", url: "/", images: ["/icon-512.png"] },
+  alternates: { canonical: "/" },
+  openGraph: { siteName: "Promptuary Notes", title: "Promptuary Notes: quick, private notes in your browser", description: "Quick notes that stay on your device.", url: "/", images: [{ url: "/share.png", width: 1200, height: 630, alt: "Promptuary Notes: logo and address" }] },
 };
 
 export const viewport: Viewport = {

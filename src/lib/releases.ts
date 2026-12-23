@@ -1,6 +1,12 @@
 // Release notes, newest first (Settings → Versions, and once after an update). The first entry is the shipped version.
-export const APP_VERSION = "0.3.1";
+export const APP_VERSION = "0.3.2";
 export const RELEASES = [
+  {
+    version: "0.3.2",
+    date: "2026-12-23",
+    title: "A picture for shared links",
+    notes: ["A link to Notes now shows a picture when you share it."],
+  },
   {
     version: "0.3.1",
     date: "2026-12-23",
